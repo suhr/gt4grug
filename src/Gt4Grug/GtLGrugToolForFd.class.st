@@ -15,9 +15,13 @@ GtLGrugToolForFd >> depthDescription [
 		beOptional
 ]
 
-{ #category : 'as yet unclassified' }
+{ #category : 'accessing' }
 GtLGrugToolForFd >> description [
 	^ 'Lists or finds files and directories in a file based project. Arguments must provide the objectId of a file based project from the object storage. Optionally, set pattern to a regular expression matched against file and directory names, path to a path relative to the project root, and depth to limit the tree depth below the search path.
+
+Every entry has a path, a type (`file` or `dir`) and a size in bytes.
+
+At most 256 entries are returned. mayHaveMore is true when more were left out.
 
 Example JSON arguments:
 {
@@ -30,9 +34,10 @@ Example JSON arguments:
 Example JSON response:
 {
   "entries": [
-    {"path": "one.txt", "type": "file"},
-    {"path": "sub", "type": "dir"}
-  ]
+    {"path": "one.txt", "type": "file", "size": 5},
+    {"path": "sub", "type": "dir", "size": 0}
+  ],
+  "mayHaveMore": false
 }'
 ]
 
@@ -63,8 +68,9 @@ GtLGrugToolForFd >> findIn: searchDir pattern: pattern depth: depth [
 				path := (e reference path relativeTo: searchDir asPath) pathString.
 				GtLGrugFileReference new
 					path: path;
-					type: type ].
-	^ GtLGrugDirectoryContents new entries: entries
+					type: type;
+					size: e size ].
+	^ GtLGrugDirectoryContents from: entries
 ]
 
 { #category : 'as yet unclassified' }

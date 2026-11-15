@@ -3,7 +3,8 @@ Class {
 	#superclass : 'Object',
 	#instVars : [
 		'path',
-		'type'
+		'type',
+		'size'
 	],
 	#category : 'Gt4Grug',
 	#package : 'Gt4Grug'
@@ -32,6 +33,26 @@ GtLGrugFileReference >> pathDescription [
 	^ MAStringDescription new
 		label: 'Path';
 		accessor: #path;
+		beRequired
+]
+
+{ #category : 'accessing' }
+GtLGrugFileReference >> size [
+	^ size
+]
+
+{ #category : 'accessing' }
+GtLGrugFileReference >> size: anObject [
+	size := anObject
+]
+
+{ #category : 'as yet unclassified' }
+GtLGrugFileReference >> sizeDescription [
+	<magritteDescription>
+	^ MANumberDescription new
+		label: 'Size';
+		accessor: #size;
+		bePositive;
 		beRequired
 ]
 

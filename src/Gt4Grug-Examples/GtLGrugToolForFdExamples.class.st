@@ -115,6 +115,44 @@ GtLGrugToolForFdExamples >> listDirectoryContentsMatchingUnknownPattern [
 ]
 
 { #category : 'examples' }
+GtLGrugToolForFdExamples >> listDirectoryContentsNotTruncatedAtLimit [
+	<gtExample>
+	<return: #GtLFunctionToolCall>
+	| objectStorage call contents |
+	objectStorage := GtLObjectStorage new.
+	objectStorage
+		addNewObject: (self newDirectoryWithFilesProject: 256)
+		reasonString: 'a project with many files'.
+	call := self
+			executeTool: GtLGrugToolForFd new
+			withArguments: {'objectId' -> (self projectIdIn: objectStorage)} asDictionary
+			inContext: (GtLToolExecutionContext new objectStorage: objectStorage).
+	contents := call result targetObject.
+	self assert: contents entries size equals: 256.
+	self assert: contents mayHaveMore not.
+	^ call
+]
+
+{ #category : 'examples' }
+GtLGrugToolForFdExamples >> listDirectoryContentsTruncated [
+	<gtExample>
+	<return: #GtLFunctionToolCall>
+	| objectStorage call contents |
+	objectStorage := GtLObjectStorage new.
+	objectStorage
+		addNewObject: (self newDirectoryWithFilesProject: 300)
+		reasonString: 'a project with many files'.
+	call := self
+			executeTool: GtLGrugToolForFd new
+			withArguments: {'objectId' -> (self projectIdIn: objectStorage)} asDictionary
+			inContext: (GtLToolExecutionContext new objectStorage: objectStorage).
+	contents := call result targetObject.
+	self assert: contents entries size equals: 256.
+	self assert: contents mayHaveMore.
+	^ call
+]
+
+{ #category : 'examples' }
 GtLGrugToolForFdExamples >> listDirectoryContentsWithAbsolutePath [
 	<gtExample>
 	<return: #GtLFunctionToolCall>
@@ -299,6 +337,20 @@ GtLGrugToolForFdExamples >> newDirectoryTreeProject [
 	(root / 'c') ensureCreateDirectory.
 	(root / 'a' / 'x.txt') ensureCreateFile.
 	(root / 'y.txt') ensureCreateFile.
+	^ GrugProject new directory: root asFileReference
+]
+
+{ #category : 'support' }
+GtLGrugToolForFdExamples >> newDirectoryWithFilesProject: aNumberOfFiles [
+	"Create a project on a deterministic directory holding aNumberOfFiles files in the temp folder."
+
+	| root |
+	root := FileLocator temp / 'GtLGrugToolForFdExamplesManyFiles'.
+	root ensureDeleteAll.
+	root ensureCreateDirectory.
+	1
+		to: aNumberOfFiles
+		do: [ :index | (root / ('file' , index printString , '.txt')) ensureCreateFile ].
 	^ GrugProject new directory: root asFileReference
 ]
 
