@@ -5,7 +5,7 @@ Class {
 	#package : 'Gt4Grug'
 }
 
-{ #category : 'as yet unclassified' }
+{ #category : 'description' }
 GtLGrugToolForRipgrep >> description [
 	^ 'Searches for a regular expression in the files of a file based project. Arguments must provide the objectId of a file based project from the object storage and a pattern holding the regular expression. Optionally set path to limit the search to a subdirectory or to a single file.
 
@@ -14,6 +14,8 @@ The path is relative to the project root. It must exist, must not be absolute an
 The search skips hidden files and directories. The pattern uses the ripgrep regular expression syntax.
 
 Every returned file match has a path and a list of matches. Every match has a lineNumber and the matched lines.
+
+At most 256 matches are returned. mayHaveMore is true when more were left out.
 
 Example JSON arguments:
 {
@@ -32,7 +34,8 @@ Example JSON response:
         {"lineNumber": 3, "lines": ["grug two"]}
       ]
     }
-  ]
+  ],
+  "mayHaveMore": false
 }'
 ]
 
@@ -61,7 +64,7 @@ GtLGrugToolForRipgrep >> patternDescription [
 
 { #category : 'as yet unclassified' }
 GtLGrugToolForRipgrep >> privatePerformToolCall: aToolCall inContext: anExecutionContext [
-	| args objId pattern path proj |
+	| args objId pattern path proj result |
 	args := aToolCall arguments.
 	objId := args
 			at: 'objectId'
@@ -74,20 +77,24 @@ GtLGrugToolForRipgrep >> privatePerformToolCall: aToolCall inContext: anExecutio
 					arguments: args;
 					missingArgument: 'pattern' ].
 	path := args at: 'path' ifAbsent: [ nil ].
-	
+
 	proj := anExecutionContext objectStorage
 			objectAt: objId
 			ifPresent: [ :x | x ]
 			ifAbsent: [ ^ GtLMissingDomainObject new objectName: objId ].
 	proj class ~= GrugProject
 		ifTrue: [ ^ GtLMissingDomainObject new objectName: objId ].
-	
+
 	proj resolvePath: path onError: [ :e | ^ e ].
-	
-	^ proj ripgrep
-		pattern: pattern;
-		path: path;
-		run.
+
+	result := proj ripgrep
+			pattern: pattern;
+			path: path;
+			run.
+
+	result limitTo: 256.
+
+	^ result
 ]
 
 { #category : 'as yet unclassified' }

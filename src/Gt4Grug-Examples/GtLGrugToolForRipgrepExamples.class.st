@@ -62,6 +62,34 @@ GtLGrugToolForRipgrepExamples >> grugRipgrepProject [
 ]
 
 { #category : 'examples' }
+GtLGrugToolForRipgrepExamples >> grugRipgrepProjectWithManyMatches [
+	"Create a project on a deterministic directory tree holding 300 matching lines in the temp folder."
+
+	<gtExample>
+	<return: #GrugProject>
+	^ self grugRipgrepProjectWithMatches: 300
+]
+
+{ #category : 'examples' }
+GtLGrugToolForRipgrepExamples >> grugRipgrepProjectWithMatches: aNumberOfMatches [
+	"Create a project on a deterministic directory tree holding aNumberOfMatches matching lines in the temp folder."
+
+	| root |
+	root := FileLocator temp / 'GtLGrugToolForRipgrepExamplesManyMatches'.
+	root ensureDeleteAll.
+	root ensureCreateDirectory.
+	root / 'many.txt'
+		writeStreamDo: [ :aStream | 
+			1
+				to: aNumberOfMatches
+				do: [ :index | 
+					aStream
+						nextPutAll: 'grug ' , index printString;
+						lf ] ].
+	^ GrugProject new directory: root asFileReference
+]
+
+{ #category : 'examples' }
 GtLGrugToolForRipgrepExamples >> objectStorageWithGrugRipgrepProject [
 	"Return an object storage holding a project with a deterministic directory tree."
 
@@ -70,6 +98,34 @@ GtLGrugToolForRipgrepExamples >> objectStorageWithGrugRipgrepProject [
 	| objectStorage |
 	objectStorage := GtLObjectStorage new.
 	objectStorage addNewObject: self grugRipgrepProject reasonString: 'a project'.
+	^ objectStorage
+]
+
+{ #category : 'examples' }
+GtLGrugToolForRipgrepExamples >> objectStorageWithGrugRipgrepProjectWithManyMatches [
+	"Return an object storage holding a project with many matches."
+
+	<gtExample>
+	<return: #GtLObjectStorage>
+	| objectStorage |
+	objectStorage := GtLObjectStorage new.
+	objectStorage
+		addNewObject: self grugRipgrepProjectWithManyMatches
+		reasonString: 'a project with many matches'.
+	^ objectStorage
+]
+
+{ #category : 'examples' }
+GtLGrugToolForRipgrepExamples >> objectStorageWithGrugRipgrepProjectWithMatchesAtLimit [
+	"Return an object storage holding a project with as many matches as the tool returns."
+
+	<gtExample>
+	<return: #GtLObjectStorage>
+	| objectStorage |
+	objectStorage := GtLObjectStorage new.
+	objectStorage
+		addNewObject: (self grugRipgrepProjectWithMatches: 256)
+		reasonString: 'a project with matches at the limit'.
 	^ objectStorage
 ]
 
@@ -93,7 +149,8 @@ GtLGrugToolForRipgrepExamples >> ripgrepDataViewSerialization [
 	dataBlock := compositeView serializeToLlmPrimiteData.
 	self assertDataBlockHasOnlyJsonData: dataBlock.
 	jsonData := dataBlock llmJsonData.
-	self assertJsonData: jsonData hasExpectedKeys: #(#fileMatches).
+	self assertJsonData: jsonData hasExpectedKeys: #(#fileMatches #mayHaveMore).
+	self assert: (jsonData at: #mayHaveMore) equals: false.
 	self
 		assert: (jsonData at: #fileMatches)
 		equals: (NeoJSONArray
@@ -107,6 +164,26 @@ GtLGrugToolForRipgrepExamples >> ripgrepDataViewSerialization [
 													yourself});
 							yourself}).
 	^ dataBlock
+]
+
+{ #category : 'examples' }
+GtLGrugToolForRipgrepExamples >> ripgrepNotTruncatedAtLimit [
+	<gtExample>
+	<return: #GtLFunctionToolCall>
+	| objectStorage call result |
+	objectStorage := self objectStorageWithGrugRipgrepProjectWithMatchesAtLimit.
+	call := self
+			executeTool: GtLGrugToolForRipgrep new
+			withArguments: {'objectId' -> (self projectIdIn: objectStorage).
+					'pattern' -> 'grug'} asDictionary
+			inContext: (GtLToolExecutionContext new objectStorage: objectStorage).
+	result := call result targetObject.
+	self assert: (result isKindOf: GrugRipgrepResult).
+	self
+		assert: (result fileMatches flatCollect: [ :eachFile | eachFile matches ]) size
+		equals: 256.
+	self assert: result mayHaveMore not.
+	^ call
 ]
 
 { #category : 'examples' }
@@ -234,6 +311,44 @@ GtLGrugToolForRipgrepExamples >> ripgrepSkipsHiddenFiles [
 		assertRipgrepResult: call result targetObject
 		equalTo: #('visible.txt:1:grug visible').
 	^ call
+]
+
+{ #category : 'examples' }
+GtLGrugToolForRipgrepExamples >> ripgrepTruncated [
+	<gtExample>
+	<return: #GtLFunctionToolCall>
+	| objectStorage call result |
+	objectStorage := self objectStorageWithGrugRipgrepProjectWithManyMatches.
+	call := self
+			executeTool: GtLGrugToolForRipgrep new
+			withArguments: {'objectId' -> (self projectIdIn: objectStorage).
+					'pattern' -> 'grug'} asDictionary
+			inContext: (GtLToolExecutionContext new objectStorage: objectStorage).
+	result := call result targetObject.
+	self assert: (result isKindOf: GrugRipgrepResult).
+	self
+		assert: (result fileMatches flatCollect: [ :eachFile | eachFile matches ]) size
+		equals: 256.
+	self assert: result mayHaveMore.
+	^ call
+]
+
+{ #category : 'examples' }
+GtLGrugToolForRipgrepExamples >> ripgrepTruncatedDataViewSerialization [
+	<gtExample>
+	<return: #GtLPrimitiveMessageDataBlock>
+	| call domainObject compositeView dataBlock jsonData |
+	call := self ripgrepTruncated.
+	domainObject := call result targetObject.
+	compositeView := domainObject llmDataViewsFor: GtLDataView new.
+	self assert: compositeView dataViews size equals: 1.
+	dataBlock := compositeView serializeToLlmPrimiteData.
+	self assertDataBlockHasOnlyJsonData: dataBlock.
+	jsonData := dataBlock llmJsonData.
+	self assertJsonData: jsonData hasExpectedKeys: #(#fileMatches #mayHaveMore).
+	self assert: (jsonData at: #mayHaveMore) equals: true.
+	self assert: (jsonData at: #fileMatches) size equals: 1.
+	^ dataBlock
 ]
 
 { #category : 'examples' }

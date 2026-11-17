@@ -39,6 +39,14 @@ GrugRipgrepMatches >> initialize [
 ]
 
 { #category : 'as yet unclassified' }
+GrugRipgrepMatches >> limitTo: amount [
+	| n |
+	n := amount min: matches size.
+	matches removeLast: (matches size - n).
+	^ n.
+]
+
+{ #category : 'as yet unclassified' }
 GrugRipgrepMatches >> llmRawDataViewFor: aDataView [
 	<gtLlmDataView>
 	
@@ -82,4 +90,9 @@ GrugRipgrepMatches >> pathDescription [
 		label: 'Path';
 		accessor: #path;
 		beRequired
+]
+
+{ #category : 'as yet unclassified' }
+GrugRipgrepMatches >> size [
+	^ matches size
 ]
