@@ -1,6 +1,6 @@
 Class {
 	#name : 'GtLGrugToolForFd',
-	#superclass : 'GtLAbstractFunctionTool',
+	#superclass : 'GtLAbstractMagritteFunctionTool',
 	#category : 'Gt4Grug',
 	#package : 'Gt4Grug'
 }
@@ -10,7 +10,7 @@ GtLGrugToolForFd >> depthDescription [
 	<magritteDescription>
 	^ MANumberDescription new
 		label: 'Tree depth';
-		accessor: #path;
+		accessor: #depth;
 		bePositive;
 		beOptional
 ]

@@ -1,6 +1,6 @@
 Class {
 	#name : 'GtLGrugToolForReadFileLines',
-	#superclass : 'GtLAbstractFunctionTool',
+	#superclass : 'GtLAbstractMagritteFunctionTool',
 	#category : 'Gt4Grug',
 	#package : 'Gt4Grug'
 }

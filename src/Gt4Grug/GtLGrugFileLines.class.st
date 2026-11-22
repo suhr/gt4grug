@@ -15,6 +15,18 @@ GtLGrugFileLines >> add: aLine [
 ]
 
 { #category : 'as yet unclassified' }
+GtLGrugFileLines >> gtLinesFor: aView [
+	<gtView>
+	<gtLlmView>
+	^ aView columnedList
+		title: 'Lines';
+		priority: 1;
+		items: [lines];
+		column: '#' text: [:l | l line];
+		column: 'Text' text: #text
+]
+
+{ #category : 'as yet unclassified' }
 GtLGrugFileLines >> initialize [
 	lines := OrderedCollection new.
 ]

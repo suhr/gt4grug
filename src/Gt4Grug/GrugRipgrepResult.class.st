@@ -29,12 +29,29 @@ GrugRipgrepResult >> fileMatchesDescription [
 		beRequired
 ]
 
-{ #category : 'as yet unclassified' }
+{ #category : 'views - file matches' }
 GrugRipgrepResult >> gtFileMatchesFor: aView [
 	<gtView>
-	^ aView columnedList
+	<gtLlmView>
+	^ aView columnedTree
 		title: 'File matches';
-		items: [ fileMatches ].
+		items: [ fileMatches ];
+		priority: 1;
+		expandAll;
+		children: [ :each | (each isKindOf: GrugRipgrepMatches) ifTrue: [ each matches ] ifFalse: [ #() ] ];
+		column: 'Path'
+			text: [ :each | (each isKindOf: GrugRipgrepMatches) ifTrue: [ each path ] ifFalse: [ '' ] ];
+		column: 'Line'
+			text: [ :each | 
+				(each isKindOf: GrugRipgrepTextMatch)
+					ifTrue: [ each lineNumber ]
+					ifFalse: [ '' ] ]
+			width: 60;
+		column: 'Text'
+			text: [ :each | 
+				(each isKindOf: GrugRipgrepTextMatch)
+					ifTrue: [ each lines first ]
+					ifFalse: [ '' ] ]
 ]
 
 { #category : 'as yet unclassified' }

@@ -37,6 +37,23 @@ GtLGrugDirectoryContents >> entriesDescription [
 		beRequired
 ]
 
+{ #category : 'views' }
+GtLGrugDirectoryContents >> gtEntriesFor: aView [
+	<gtView>
+	<gtLlmView>
+	^ aView columnedList
+		title: 'Entries';
+		priority: 10;
+		items: [ self entries ];
+		column: 'Path' text: [ :anEntry | anEntry path ];
+		column: 'Type'
+			text: [ :anEntry | anEntry type ]
+			width: 60;
+		column: 'Size'
+			text: [ :anEntry | anEntry size ]
+			width: 80
+]
+
 { #category : 'as yet unclassified' }
 GtLGrugDirectoryContents >> llmRawDataViewFor: aDataView [
 	<gtLlmDataView>
