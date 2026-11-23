@@ -91,8 +91,9 @@ GtLGrugToolForRipgrep >> privatePerformToolCall: aToolCall inContext: anExecutio
 			pattern: pattern;
 			path: path;
 			run.
-
-	result limitTo: 256.
+	
+	result class ~= GrugRipgrepError ifTrue: [
+		result limitTo: 256. ].
 
 	^ result
 ]
