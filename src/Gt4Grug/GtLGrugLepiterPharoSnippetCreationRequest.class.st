@@ -10,8 +10,8 @@ GtLGrugLepiterPharoSnippetCreationRequest class >> jsonSchemaLabel [
 	^ 'PharoSnippet'
 ]
 
-{ #category : 'as yet unclassified' }
-GtLGrugLepiterPharoSnippetCreationRequest >> buildSnippet [
+{ #category : 'building' }
+GtLGrugLepiterPharoSnippetCreationRequest >> buildSnippetFor: aTool [
 	^ LePharoSnippet code: self snippetText asString
 ]
 

@@ -14,8 +14,8 @@ GtLGrugLepiterExampleSnippetCreationRequest class >> jsonSchemaLabel [
 	^ 'ExampleSnippet'
 ]
 
-{ #category : 'as yet unclassified' }
-GtLGrugLepiterExampleSnippetCreationRequest >> buildSnippet [
+{ #category : 'building' }
+GtLGrugLepiterExampleSnippetCreationRequest >> buildSnippetFor: aTool [
 	^ LeExampleSnippet new
 		exampleBehaviorName: self exampleClassName asString;
 		exampleSelector: self exampleMethodName

@@ -120,7 +120,7 @@ GtLGrugToolForLepiterSnippetsCreate >> privatePerformToolCall: aToolCall inConte
 	snippets
 		do: [ :s | 
 			| snippet |
-			snippet := s buildSnippet.
+			snippet := s buildSnippetFor: self.
 			snippetResults add: (GtLGrugLepiterSnippetDomainObject new snippet: snippet).
 			builder add: snippet at: s depth ].
 
@@ -134,17 +134,18 @@ GtLGrugToolForLepiterSnippetsCreate >> privatePerformToolCall: aToolCall inConte
 		snippets: snippetResults
 ]
 
-{ #category : 'as yet unclassified' }
+{ #category : 'magritte descriptions' }
 GtLGrugToolForLepiterSnippetsCreate >> snippetsDescription [
 	<magritteDescription>
-
 	^ MAToManyRelationDescription new
 		label: 'Snippets';
 		accessor: #snippets;
-		classes: {
-			GtLGrugLepiterTextSnippetCreationRequest.
-			GtLGrugLepiterPharoSnippetCreationRequest.
-			GtLGrugLepiterExampleSnippetCreationRequest. };
+		classes: {GtLGrugLepiterTextSnippetCreationRequest.
+				GtLGrugLepiterPharoSnippetCreationRequest.
+				GtLGrugLepiterPythonSnippetCreationRequest.
+				GtLGrugLepiterShellSnippetCreationRequest.
+				GtLGrugLepiterExampleSnippetCreationRequest.
+				GtLGrugLepiterPictureSnippetCreationRequest};
 		useExplicitContainerForChildren;
 		beRequired
 ]

@@ -10,8 +10,8 @@ GtLGrugLepiterTextSnippetCreationRequest class >> jsonSchemaLabel [
 	^ 'TextSnippet'
 ]
 
-{ #category : 'as yet unclassified' }
-GtLGrugLepiterTextSnippetCreationRequest >> buildSnippet [
+{ #category : 'building' }
+GtLGrugLepiterTextSnippetCreationRequest >> buildSnippetFor: aTool [
 	^ LeTextSnippet string: self snippetText asString
 ]
 

@@ -13,8 +13,8 @@ GtLGrugLepiterSnippetCreationRequest class >> jsonSchemaLabel [
 	^ self subclassResponsibility
 ]
 
-{ #category : 'as yet unclassified' }
-GtLGrugLepiterSnippetCreationRequest >> buildSnippet [
+{ #category : 'building' }
+GtLGrugLepiterSnippetCreationRequest >> buildSnippetFor: aTool [
 	self subclassResponsibility
 ]
 
