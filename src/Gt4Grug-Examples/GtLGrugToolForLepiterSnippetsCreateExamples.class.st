@@ -1,0 +1,734 @@
+"
+Examples for GtLGrugToolForLepiterSnippetsCreate, the redesign of GtLToolForLepiterSnippetsCreate.
+
+The examples cover:
+- the happy path of creating a single snippet, several snippet types, and a nested tree given by explicit depths
+- appending children to an already existing top level snippet, at depth 1 and one level deeper, without touching the other
+  top level branches
+- a first snippet below the top level, which defines the base of the tree
+- the depth defaulting to zero, and skipping missing levels within one call
+- argument validation: missing pageUid and snippets, unparseable or unknown page uid, empty snippet payloads, unknown snippet type
+- the guarantee that an invalid snippet leaves the page untouched
+- the LLM serialization of the resulting domain object
+
+When the tool rebuilds a tree to append a snippet below an existing one, it detaches the children of that tree from their
+parents before it seeds GtLGrugLepiterSnippetTreeBuilder. The builder appends a child to its parent, so an attached child
+would be appended a second time, and the database would reject the second registration of the same UID. See
+GtLGrugLepiterSnippetTreeBuilderExamples for the constraint and for the wanted behaviour.
+"
+Class {
+	#name : 'GtLGrugToolForLepiterSnippetsCreateExamples',
+	#superclass : 'GtLAbstractMagritteFunctionToolExamples',
+	#instVars : [
+		'logicalDatabase'
+	],
+	#category : 'Gt4Grug-Examples',
+	#package : 'Gt4Grug-Examples'
+}
+
+{ #category : 'examples' }
+GtLGrugToolForLepiterSnippetsCreateExamples >> appendAtDeeperLevelAddsNestedChild [
+	"Append a snippet one level deeper than the deepest existing snippet.
+	The new snippet becomes the child of the last child. The tool rebuilds the tree in the same way as
+	GtLGrugToolForLepiterSnippetsCreateExamples>>#appendUnderExistingChildAddsLastChild, so the same detaching step
+	keeps every snippet registered in the database only once."
+
+	<gtExample>
+	<return: #GtLFunctionToolCall>
+	| tool page firstCall secondCall root child |
+	tool := self toolOnLogicalDatabase.
+	page := self pageInLogicalDatabase.
+
+	firstCall := self
+			executeTool: tool
+			withArguments: {'pageUid' -> page uidString.
+					'snippets'
+						-> {{'TextSnippet'
+										-> {'depth' -> 0.
+												'snippetText' -> 'a'} asDictionary} asDictionary.
+								{'TextSnippet'
+										-> {'depth' -> 1.
+												'snippetText' -> 'b'} asDictionary} asDictionary}} asDictionary.
+	self assert: page children size equals: 1.
+
+	secondCall := self
+			executeTool: tool
+			withArguments: {'pageUid' -> page uidString.
+					'snippets'
+						-> {{'TextSnippet'
+										-> {'depth' -> 2.
+												'snippetText' -> 'c'} asDictionary} asDictionary}} asDictionary.
+
+	self assert: page children size equals: 1.
+	root := page children first.
+	self assert: root children size equals: 1.
+	child := root children first.
+	self assert: child string asString equals: 'b'.
+	self
+		assert: (child children collect: [ :each | each string asString ]) asArray
+		equals: #('c').
+	self
+		assert: child children last uidString
+		equals: secondCall result targetObject snippets first snippetUid.
+	^ secondCall
+]
+
+{ #category : 'examples' }
+GtLGrugToolForLepiterSnippetsCreateExamples >> appendUnderExistingChildAddsLastChild [
+	"Append a snippet at depth 1 when the last top level snippet has children already.
+	The new snippet becomes the last child of that snippet, and each snippet is registered in the database one time.
+	The tool rebuilds the tree as follows: it takes the last top level snippet out of the page, detaches its children from
+their parents, and sends the detached tree to the builder again. Without that detaching step, the builder appends each
+child to its parent a second time, and the database rejects the second registration of the same UID."
+
+	<gtExample>
+	<return: #GtLFunctionToolCall>
+	| tool page firstCall secondCall root |
+	tool := self toolOnLogicalDatabase.
+	page := self pageInLogicalDatabase.
+
+	firstCall := self
+			executeTool: tool
+			withArguments: {'pageUid' -> page uidString.
+					'snippets'
+						-> {{'TextSnippet'
+										-> {'depth' -> 0.
+												'snippetText' -> 'a'} asDictionary} asDictionary.
+								{'TextSnippet'
+										-> {'depth' -> 1.
+												'snippetText' -> 'b'} asDictionary} asDictionary}} asDictionary.
+	self assert: page children size equals: 1.
+
+	secondCall := self
+			executeTool: tool
+			withArguments: {'pageUid' -> page uidString.
+					'snippets'
+						-> {{'TextSnippet'
+										-> {'depth' -> 1.
+												'snippetText' -> 'c'} asDictionary} asDictionary}} asDictionary.
+
+	self assert: page children size equals: 1.
+	root := page children first.
+	self assert: root string asString equals: 'a'.
+	self
+		assert: (root children collect: [ :each | each string asString ]) asArray
+		equals: #('b' 'c').
+	self
+		assert: root children last uidString
+		equals: secondCall result targetObject snippets first snippetUid.
+	^ secondCall
+]
+
+{ #category : 'examples' }
+GtLGrugToolForLepiterSnippetsCreateExamples >> appendUnderExistingChildKeepsTheOtherBranches [
+	"Appending a snippet below the last top level snippet rebuilds that snippet only. Every other top level snippet keeps its
+	own children."
+
+	<gtExample>
+	<return: #GtLFunctionToolCall>
+	| tool page firstCall secondCall |
+	tool := self toolOnLogicalDatabase.
+	page := self pageInLogicalDatabase.
+
+	firstCall := self
+			executeTool: tool
+			withArguments: {'pageUid' -> page uidString.
+					'snippets'
+						-> {{'TextSnippet'
+										-> {'depth' -> 0.
+												'snippetText' -> 'a'} asDictionary} asDictionary.
+								{'TextSnippet'
+										-> {'depth' -> 1.
+												'snippetText' -> 'b'} asDictionary} asDictionary.
+								{'TextSnippet'
+										-> {'depth' -> 0.
+												'snippetText' -> 'x'} asDictionary} asDictionary}} asDictionary.
+	self assert: page children size equals: 2.
+
+	secondCall := self
+			executeTool: tool
+			withArguments: {'pageUid' -> page uidString.
+					'snippets'
+						-> {{'TextSnippet'
+										-> {'depth' -> 1.
+												'snippetText' -> 'c'} asDictionary} asDictionary}} asDictionary.
+
+	self assert: page children size equals: 2.
+	self
+		assert: (page children collect: [ :each | each string asString ]) asArray
+		equals: #('a' 'x').
+	self
+		assert: (page children first children collect: [ :each | each string asString ]) asArray
+		equals: #('b').
+	self
+		assert: (page children last children collect: [ :each | each string asString ]) asArray
+		equals: #('c').
+	^ secondCall
+]
+
+{ #category : 'examples' }
+GtLGrugToolForLepiterSnippetsCreateExamples >> callStartingBelowTopLevelStartsAtThatDepth [
+	"When the first snippet of a call has a depth greater than 0 and the page has no snippet that can be its parent, the
+	first snippet defines the base of the tree and becomes a root. A later snippet at the same depth is its sibling, not
+	its child. See GtLGrugLepiterSnippetTreeBuilderExamples>>#baseIsTheFirstDepth."
+
+	<gtExample>
+	<return: #GtLFunctionToolCall>
+	| tool page call targetObject |
+	tool := self toolOnLogicalDatabase.
+	page := self pageInLogicalDatabase.
+
+	call := self
+			executeTool: tool
+			withArguments: {'pageUid' -> page uidString.
+					'snippets'
+						-> {{'TextSnippet'
+										-> {'depth' -> 1.
+												'snippetText' -> 'b'} asDictionary} asDictionary.
+								{'TextSnippet'
+										-> {'depth' -> 1.
+												'snippetText' -> 'c'} asDictionary} asDictionary}} asDictionary.
+	targetObject := call result targetObject.
+
+	self assert: targetObject status equals: 'created'.
+	self assert: targetObject snippets size equals: 2.
+	self assert: page children size equals: 2.
+	self
+		assert: (page children collect: [ :each | each string asString ]) asArray
+		equals: #('b' 'c').
+	self assert: page children first children isEmpty.
+	^ call
+]
+
+{ #category : 'examples' }
+GtLGrugToolForLepiterSnippetsCreateExamples >> createdSnippetDataViewSerialization [
+	"The created snippet result serializes to the documented LLM data keys."
+
+	<gtExample>
+	| call domainObject compositeView dataBlock jsonData |
+	call := self successfulSnippetCreate.
+	domainObject := call result targetObject.
+	compositeView := domainObject llmDataViewsFor: GtLDataView new.
+	self assert: compositeView dataViews size equals: 1.
+	dataBlock := compositeView serializeToLlmPrimiteData.
+	self assertDataBlockHasOnlyJsonData: dataBlock.
+	jsonData := dataBlock llmJsonData.
+	self assertJsonData: jsonData hasExpectedKeys: #(#pageUid #status #snippets).
+	self assert: (jsonData at: #status) equals: 'created'.
+	self assert: (jsonData at: #pageUid) equals: domainObject pageUid.
+	self
+		assert: ((jsonData at: #snippets) first at: #snippetUid)
+		equals: domainObject snippets first snippetUid.
+	^ dataBlock
+]
+
+{ #category : 'examples' }
+GtLGrugToolForLepiterSnippetsCreateExamples >> creationErrorsLeaveThePageUnchanged [
+	"When any snippet is invalid, no snippet is added to the page."
+
+	<gtExample>
+	<return: #GtLFunctionToolCall>
+	| call targetObject tool page |
+	tool := self toolOnLogicalDatabase.
+	page := self pageInLogicalDatabase.
+
+	call := self
+			executeTool: tool
+			withArguments: {'pageUid' -> page uidString.
+					'snippets'
+						-> {{'TextSnippet'
+										-> {'depth' -> 0.
+												'snippetText' -> 'valid'} asDictionary} asDictionary.
+								{'TextSnippet'
+										-> {'depth' -> 0.
+												'snippetText' -> ''} asDictionary} asDictionary}} asDictionary.
+	targetObject := call result targetObject.
+
+	self
+		assertMissingArgument: targetObject
+		withArgumentName: 'snippetText'
+		errorMessage: 'Missing argument called snippetText'.
+	self assert: page children isEmpty.
+	^ call
+]
+
+{ #category : 'examples' }
+GtLGrugToolForLepiterSnippetsCreateExamples >> defaultSnippetDepthIsZero [
+	"A snippet without an explicit depth becomes a top level snippet."
+
+	<gtExample>
+	<return: #GtLFunctionToolCall>
+	| call tool page snippet |
+	tool := self toolOnLogicalDatabase.
+	page := self pageInLogicalDatabase.
+
+	call := self
+			executeTool: tool
+			withArguments: {'pageUid' -> page uidString.
+					'snippets'
+						-> {{'TextSnippet' -> {'snippetText' -> 'No depth given'} asDictionary}
+									asDictionary}} asDictionary.
+
+	self assert: page children size equals: 1.
+	snippet := page children first.
+	self assert: snippet string asString equals: 'No depth given'.
+	self assert: snippet children isEmpty.
+	^ call
+]
+
+{ #category : 'examples' }
+GtLGrugToolForLepiterSnippetsCreateExamples >> depthJumpSkipsMissingLevels [
+	"A depth jump inside a single call, e.g. depth 0 followed by depth 2, is accepted and the snippet is attached
+	to the deepest available parent, so the missing level is skipped.
+	This documents the current depth semantics, and is useful when debugging the issue examples."
+
+	<gtExample>
+	<return: #GtLFunctionToolCall>
+	| call targetObject tool page root child |
+	tool := self toolOnLogicalDatabase.
+	page := self pageInLogicalDatabase.
+
+	call := self
+			executeTool: tool
+			withArguments: {'pageUid' -> page uidString.
+					'snippets'
+						-> {{'TextSnippet'
+										-> {'depth' -> 0.
+												'snippetText' -> 'a'} asDictionary} asDictionary.
+								{'TextSnippet'
+										-> {'depth' -> 2.
+												'snippetText' -> 'c'} asDictionary} asDictionary}} asDictionary.
+	targetObject := call result targetObject.
+
+	self assert: targetObject status equals: 'created'.
+	self assert: targetObject snippets size equals: 2.
+
+	self assert: page children size equals: 1.
+	root := page children first.
+	self assert: root string asString equals: 'a'.
+	self assert: root children size equals: 1.
+	child := root children first.
+	self assert: child string asString equals: 'c'.
+	self assert: child children isEmpty.
+	^ call
+]
+
+{ #category : 'examples' }
+GtLGrugToolForLepiterSnippetsCreateExamples >> emptySnippetText [
+	"A TextSnippet without text is rejected."
+
+	<gtExample>
+	<return: #GtLFunctionToolCall>
+	| call tool page |
+	tool := self toolOnLogicalDatabase.
+	page := self pageInLogicalDatabase.
+	call := self
+			executeTool: tool
+			withArguments: {'pageUid' -> page uidString.
+					'snippets'
+						-> {{'TextSnippet'
+										-> {'depth' -> 0.
+												'snippetText' -> ''} asDictionary} asDictionary}} asDictionary.
+	self
+		assertMissingArgument: call result targetObject
+		withArgumentName: 'snippetText'
+		errorMessage: 'Missing argument called snippetText'.
+	self assert: page children isEmpty.
+	^ call
+]
+
+{ #category : 'examples' }
+GtLGrugToolForLepiterSnippetsCreateExamples >> invalidPageUid [
+	"The page uid has to be parseable as a uid."
+
+	<gtExample>
+	| call targetObject |
+	call := self
+			executeTool: self toolOnLogicalDatabase
+			withArguments: {'pageUid' -> '!!!'.
+					'snippets'
+						-> {{'TextSnippet'
+										-> {'depth' -> 0.
+												'snippetText' -> 'New snippet'} asDictionary} asDictionary}}
+					asDictionary.
+	targetObject := call result targetObject.
+	self assert: (targetObject isKindOf: GtLExceptionDomainObject).
+	self assert: targetObject errorReason equals: 'Invalid page uid'.
+	^ call
+]
+
+{ #category : 'private' }
+GtLGrugToolForLepiterSnippetsCreateExamples >> logicalDatabase [
+	<gtExample>
+	^ logicalDatabase
+		ifNil: [ | db |
+			db := LeExplicitlyAttachedLinksExamples new primaryDatabase.
+			logicalDatabase := LeLogicalDatabase new primaryDB: db.
+			self assert: logicalDatabase primaryDB equals: db.
+			logicalDatabase ]
+]
+
+{ #category : 'examples' }
+GtLGrugToolForLepiterSnippetsCreateExamples >> missingExampleClassName [
+	"An ExampleSnippet without the example class name does not match the argument schema."
+
+	<gtExample>
+	| call tool page |
+	tool := self toolOnLogicalDatabase.
+	page := self pageInLogicalDatabase.
+	call := self
+			executeTool: tool
+			withArguments: {'pageUid' -> page uidString.
+					'snippets'
+						-> {{'ExampleSnippet'
+										-> {'depth' -> 0.
+												'exampleMethodName' -> 'logicalDatabase'} asDictionary} asDictionary}}
+					asDictionary.
+	self
+		assertJSONSchemaValidationError: call result targetObject
+		withPath: #('snippets' 1)
+		errorMessage: '@[snippets/1] anyOf expected'.
+	self assert: page children isEmpty.
+	^ call
+]
+
+{ #category : 'examples' }
+GtLGrugToolForLepiterSnippetsCreateExamples >> missingPageUid [
+	"The page uid is required by the tool."
+
+	<gtExample>
+	| call |
+	call := self
+			executeTool: self toolOnLogicalDatabase
+			withArguments: {'snippets'
+						-> {{'TextSnippet'
+										-> {'depth' -> 0.
+												'snippetText' -> 'New snippet'} asDictionary} asDictionary}}
+					asDictionary.
+	self
+		assertMissingRequiredProperties: call result targetObject
+		withPropertyNames: #('pageUid')
+		path: #(nil)
+		errorMessage: 'required properties missing [pageUid]'.
+	^ call
+]
+
+{ #category : 'examples' }
+GtLGrugToolForLepiterSnippetsCreateExamples >> missingPageUidAndSnippets [
+	"Both arguments are required by the tool."
+
+	<gtExample>
+	| call |
+	call := self
+			executeTool: self toolOnLogicalDatabase
+			withArguments: Dictionary new.
+	self
+		assertMissingRequiredProperties: call result targetObject
+		withPropertyNames: #('pageUid' 'snippets')
+		path: #(nil)
+		errorMessage: 'required properties missing [pageUid, snippets]'.
+	^ call
+]
+
+{ #category : 'examples' }
+GtLGrugToolForLepiterSnippetsCreateExamples >> missingPharoCode [
+	"A PharoSnippet without code does not match the argument schema."
+
+	<gtExample>
+	| call tool page |
+	tool := self toolOnLogicalDatabase.
+	page := self pageInLogicalDatabase.
+	call := self
+			executeTool: tool
+			withArguments: {'pageUid' -> page uidString.
+					'snippets'
+						-> {{'PharoSnippet' -> {'depth' -> 0} asDictionary} asDictionary}}
+					asDictionary.
+	self
+		assertJSONSchemaValidationError: call result targetObject
+		withPath: #('snippets' 1)
+		errorMessage: '@[snippets/1] anyOf expected'.
+	self assert: page children isEmpty.
+	^ call
+]
+
+{ #category : 'examples' }
+GtLGrugToolForLepiterSnippetsCreateExamples >> missingSnippets [
+	"The snippets are required by the tool."
+
+	<gtExample>
+	| call |
+	call := self
+			executeTool: self toolOnLogicalDatabase
+			withArguments: {'pageUid' -> self pageInLogicalDatabase uidString} asDictionary.
+	self
+		assertMissingRequiredProperties: call result targetObject
+		withPropertyNames: #('snippets')
+		path: #(nil)
+		errorMessage: 'required properties missing [snippets]'.
+	^ call
+]
+
+{ #category : 'private' }
+GtLGrugToolForLepiterSnippetsCreateExamples >> pageInLogicalDatabase [
+	<gtExample>
+	| logicalDB page |
+	logicalDB := self logicalDatabase.
+	page := logicalDB primaryDB pageBuilder
+			title: 'Snippet Page';
+			add.
+	self assert: page isNotNil.
+	^ page
+]
+
+{ #category : 'examples' }
+GtLGrugToolForLepiterSnippetsCreateExamples >> successfulMultipleSnippetTypesCreate [
+	"Create one snippet of each type supported by this tool in a single call."
+
+	<gtExample>
+	<return: #GtLFunctionToolCall>
+	| call targetObject tool page |
+	tool := self toolOnLogicalDatabase.
+	page := self pageInLogicalDatabase.
+
+	call := self
+			executeTool: tool
+			withArguments: {'pageUid' -> page uidString.
+					'snippets'
+						-> {{'TextSnippet'
+										-> {'depth' -> 0.
+												'snippetText' -> 'Text snippet'} asDictionary} asDictionary.
+								{'PharoSnippet'
+										-> {'depth' -> 0.
+												'pharoCode' -> 'Transcript show: 1'} asDictionary} asDictionary.
+								{'ExampleSnippet'
+										-> {'depth' -> 0.
+												'exampleClassName' -> 'GtLGrugToolForLepiterSnippetsCreateExamples'.
+												'exampleMethodName' -> 'logicalDatabase'} asDictionary} asDictionary}}
+					asDictionary.
+	targetObject := call result targetObject.
+
+	self assert: (targetObject isKindOf: GtLGrugLepiterSnippetsCreateDomainObject).
+	self assert: targetObject status equals: 'created'.
+	self assert: targetObject snippets size equals: 3.
+	self
+		assert: (targetObject snippets allSatisfy: [ :each | each snippetUid isNotNil ]).
+
+	self assert: page children size equals: 3.
+	self assert: (page children first isKindOf: LeTextSnippet).
+	self assert: (page children second isKindOf: LePharoSnippet).
+	self assert: (page children third isKindOf: LeExampleSnippet).
+	^ call
+]
+
+{ #category : 'examples' }
+GtLGrugToolForLepiterSnippetsCreateExamples >> successfulNestedCreated [
+	<gtExample>
+	| call tool page snippets |
+	tool := self toolOnLogicalDatabase.
+	page := self pageInLogicalDatabase.
+
+	snippets := {{'TextSnippet'
+					-> {'depth' -> 0.
+							'snippetText' -> 'a'} asDictionary} asDictionary.
+			{'TextSnippet'
+					-> {'depth' -> 1.
+							'snippetText' -> 'b'} asDictionary} asDictionary.
+			{'TextSnippet'
+					-> {'depth' -> 2.
+							'snippetText' -> 'c'} asDictionary} asDictionary.
+			{'TextSnippet'
+					-> {'depth' -> 1.
+							'snippetText' -> 'd'} asDictionary} asDictionary}.
+
+	call := self
+			executeTool: tool
+			withArguments: {'pageUid' -> page uidString.
+					'snippets' -> snippets} asDictionary.
+
+	^ call
+]
+
+{ #category : 'examples' }
+GtLGrugToolForLepiterSnippetsCreateExamples >> successfulNestedUnderExistingSnippet [
+	"Append a child snippet to the existing top level snippet through a second call."
+
+	<gtExample>
+	<return: #GtLFunctionToolCall>
+	| tool page firstCall secondCall parent child |
+	tool := self toolOnLogicalDatabase.
+	page := self pageInLogicalDatabase.
+
+	firstCall := self
+			executeTool: tool
+			withArguments: {'pageUid' -> page uidString.
+					'snippets'
+						-> {{'TextSnippet'
+										-> {'depth' -> 0.
+												'snippetText' -> 'a'} asDictionary} asDictionary}} asDictionary.
+	self assert: page children size equals: 1.
+
+	secondCall := self
+			executeTool: tool
+			withArguments: {'pageUid' -> page uidString.
+					'snippets'
+						-> {{'TextSnippet'
+										-> {'depth' -> 1.
+												'snippetText' -> 'b'} asDictionary} asDictionary}} asDictionary.
+
+	self assert: page children size equals: 1.
+	parent := page children first.
+	self assert: parent string asString equals: 'a'.
+	self assert: parent children size equals: 1.
+	child := parent children first.
+	self assert: child string asString equals: 'b'.
+	self
+		assert: child uidString
+		equals: secondCall result targetObject snippets first snippetUid.
+	^ secondCall
+]
+
+{ #category : 'examples' }
+GtLGrugToolForLepiterSnippetsCreateExamples >> successfulSnippetCreate [
+	"Create a single TextSnippet at the top level of a page."
+
+	<gtExample>
+	<return: #GtLFunctionToolCall>
+	| call targetObject tool page snippet |
+	tool := self toolOnLogicalDatabase.
+	page := self pageInLogicalDatabase.
+
+	call := self
+			executeTool: tool
+			withArguments: {'pageUid' -> page uidString.
+					'snippets'
+						-> {{'TextSnippet'
+										-> {'depth' -> 0.
+												'snippetText' -> 'New snippet text'} asDictionary} asDictionary}}
+					asDictionary.
+	targetObject := call result targetObject.
+
+	self assert: (targetObject isKindOf: GtLGrugLepiterSnippetsCreateDomainObject).
+	self assert: targetObject status equals: 'created'.
+	self
+		assert: targetObject pageUid
+		equals: (UUID fromString36: page uidString) asString.
+	self assert: targetObject snippets size equals: 1.
+	self assert: targetObject snippets first snippetUid isNotNil.
+
+	self assert: page children size equals: 1.
+	snippet := page children first.
+	self assert: (snippet isKindOf: LeTextSnippet).
+	self assert: snippet string asString equals: 'New snippet text'.
+	self assert: snippet uidString equals: targetObject snippets first snippetUid.
+	^ call
+]
+
+{ #category : 'examples' }
+GtLGrugToolForLepiterSnippetsCreateExamples >> successfulTreeCreate [
+	"Create a nested tree of snippets in a single call by specifying depths."
+
+	<gtExample>
+	<return: #GtLFunctionToolCall>
+	| call targetObject tool page root branch leaf sibling |
+	tool := self toolOnLogicalDatabase.
+	page := self pageInLogicalDatabase.
+
+	call := self
+			executeTool: tool
+			withArguments: {'pageUid' -> page uidString.
+					'snippets'
+						-> {{'TextSnippet'
+										-> {'depth' -> 0.
+												'snippetText' -> 'a'} asDictionary} asDictionary.
+								{'TextSnippet'
+										-> {'depth' -> 1.
+												'snippetText' -> 'b'} asDictionary} asDictionary.
+								{'TextSnippet'
+										-> {'depth' -> 2.
+												'snippetText' -> 'c'} asDictionary} asDictionary.
+								{'TextSnippet'
+										-> {'depth' -> 1.
+												'snippetText' -> 'd'} asDictionary} asDictionary}} asDictionary.
+	targetObject := call result targetObject.
+
+	self assert: targetObject snippets size equals: 4.
+
+	self assert: page children size equals: 1.
+	root := page children first.
+	self assert: root string asString equals: 'a'.
+	self assert: root children size equals: 2.
+
+	branch := root children first.
+	self assert: branch string asString equals: 'b'.
+	self assert: branch children size equals: 1.
+	leaf := branch children first.
+	self assert: leaf string asString equals: 'c'.
+
+	sibling := root children second.
+	self assert: sibling string asString equals: 'd'.
+	self assert: sibling children isEmpty.
+
+	self assert: branch uidString equals: (targetObject snippets at: 2) snippetUid.
+	self assert: sibling uidString equals: (targetObject snippets at: 4) snippetUid.
+	^ call
+]
+
+{ #category : 'private' }
+GtLGrugToolForLepiterSnippetsCreateExamples >> toolOnLogicalDatabase [
+	<gtExample>
+	| tool logicalDB |
+	logicalDB := self logicalDatabase.
+	tool := GtLGrugToolForLepiterSnippetsCreate new.
+	tool database: logicalDB.
+	self assert: tool database equals: logicalDB.
+	^ tool
+]
+
+{ #category : 'examples' }
+GtLGrugToolForLepiterSnippetsCreateExamples >> unknownPageUid [
+	"The page has to exist in the database."
+
+	<gtExample>
+	| call targetObject pageUid pageUidString |
+	pageUidString := UUID new asString36.
+	pageUid := UUID fromString36: pageUidString.
+	call := self
+			executeTool: self toolOnLogicalDatabase
+			withArguments: {'pageUid' -> pageUidString.
+					'snippets'
+						-> {{'TextSnippet'
+										-> {'depth' -> 0.
+												'snippetText' -> 'New snippet'} asDictionary} asDictionary}}
+					asDictionary.
+	targetObject := call result targetObject.
+	self assert: (targetObject isKindOf: GtLProblemDomainObject).
+	self
+		assert: targetObject description
+		equals: 'Could not locate page with id ' , pageUid asString.
+	^ call
+]
+
+{ #category : 'examples' }
+GtLGrugToolForLepiterSnippetsCreateExamples >> unknownSnippetType [
+	"An unknown snippet type label does not match the argument schema."
+
+	<gtExample>
+	| call tool page |
+	tool := self toolOnLogicalDatabase.
+	page := self pageInLogicalDatabase.
+	call := self
+			executeTool: tool
+			withArguments: {'pageUid' -> page uidString.
+					'snippets'
+						-> {{'UnknownSnippet'
+										-> {'depth' -> 0.
+												'snippetText' -> 'New snippet'} asDictionary} asDictionary}}
+					asDictionary.
+	self
+		assertJSONSchemaValidationError: call result targetObject
+		withPath: #('snippets' 1)
+		errorMessage: '@[snippets/1] anyOf expected'.
+	self assert: page children isEmpty.
+	^ call
+]
