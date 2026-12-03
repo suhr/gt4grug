@@ -18,6 +18,11 @@ GtLGrugLepiterSnippetTreeBuilder >> add: aSnippet at: aDepth [
 	self openAt: aDepth.
 ]
 
+{ #category : 'building' }
+GtLGrugLepiterSnippetTreeBuilder >> addAll: snippetDepthAssociations [
+	snippetDepthAssociations do: [ :each | self add: each key at: each value ]
+]
+
 { #category : 'as yet unclassified' }
 GtLGrugLepiterSnippetTreeBuilder >> build [
 	self closeAbove: 0.

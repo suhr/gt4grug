@@ -8,6 +8,23 @@ Class {
 	#package : 'Gt4Grug'
 }
 
+{ #category : 'private - arguments' }
+GtLGrugToolForLepiterSnippetsCreate >> beforeSnippetUid: beforeUidString ifError: anErrorBlock [
+	^ [ | uid |
+	uid := LeUID new uidString: beforeUidString.
+	uid uidString = beforeUidString
+		ifFalse: [ ^ anErrorBlock
+				value: (GtLExceptionDomainObject new errorReason: 'Invalid snippet uid') ].
+	uid ]
+		on: Error
+		do: [ :anError | 
+			anErrorBlock
+				value: (GtLExceptionDomainObject new
+						freeze: anError;
+						errorReason: 'Invalid snippet uid';
+						yourself) ]
+]
+
 { #category : 'as yet unclassified' }
 GtLGrugToolForLepiterSnippetsCreate >> beforeSnippetUidDescription [
 	<magritteDescription>
@@ -16,6 +33,21 @@ GtLGrugToolForLepiterSnippetsCreate >> beforeSnippetUidDescription [
 		label: 'Before snippet uid';
 		accessor: #beforeSnippetUid;
 		beOptional
+]
+
+{ #category : 'private - resolving' }
+GtLGrugToolForLepiterSnippetsCreate >> beforeSnippetWithUIDString: beforeUidString in: page ifError: anErrorBlock [
+	| beforeUid |
+	beforeUidString ifNil: [ ^ nil ].
+	beforeUid := self
+			beforeSnippetUid: beforeUidString
+			ifError: [ :anError | ^ anErrorBlock value: anError ].
+	^ (page allChildrenSnippetsMatching: [ :aSnippet | aSnippet uid = beforeUid ])
+		at: 1
+		ifAbsent: [ anErrorBlock
+				value: (GtLProblemDomainObject new
+						description: 'Could not locate snippet with id ' , beforeUidString;
+						yourself) ]
 ]
 
 { #category : 'accessing' }
@@ -63,6 +95,14 @@ GtLGrugToolForLepiterSnippetsCreate >> initialize [
 	database := LeDatabasesRegistry defaultLogicalDatabase.
 ]
 
+{ #category : 'private - arguments' }
+GtLGrugToolForLepiterSnippetsCreate >> missingArgument: aString in: args [
+	^ GtLMissingArgumentDomainObject new
+		arguments: args;
+		missingArgument: aString;
+		yourself
+]
+
 { #category : 'as yet unclassified' }
 GtLGrugToolForLepiterSnippetsCreate >> name [
 	^ 'createLepiterSnippets'
@@ -78,128 +118,77 @@ GtLGrugToolForLepiterSnippetsCreate >> pageUidDescription [
 		beRequired
 ]
 
-{ #category : 'private - execution' }
-GtLGrugToolForLepiterSnippetsCreate >> privatePerformToolCall: aToolCall inContext: anExecutionContext [
-	| args requests pageUid pageUidString page firstDepth treeBuilder results beforeUid beforeUidString targetDepth beforeSnippet insertIndex targetRoot previousRoot tailNodes |
-	args := aToolCall arguments ifNil: [ Dictionary new ].
+{ #category : 'private - arguments' }
+GtLGrugToolForLepiterSnippetsCreate >> pageUidFromArguments: args ifError: anErrorBlock [
+	| pageUidString |
 	pageUidString := args
 			at: 'pageUid'
-			ifAbsent: [ ^ GtLMissingArgumentDomainObject new
-					arguments: args;
-					missingArgument: 'pageUid' ].
-	requests := args
-			at: 'snippets'
-			ifAbsent: [ ^ GtLMissingArgumentDomainObject new
-					arguments: args;
-					missingArgument: 'snippets' ].
+			ifAbsent: [ ^ anErrorBlock value: (self missingArgument: 'pageUid' in: args) ].
+	^ [ UUID fromString36: pageUidString ]
+		on: Error
+		do: [ :error | 
+			anErrorBlock
+				value: (GtLExceptionDomainObject new
+						freeze: error;
+						errorReason: 'Invalid page uid';
+						yourself) ]
+]
+
+{ #category : 'private - resolving' }
+GtLGrugToolForLepiterSnippetsCreate >> pageWithID: pageUid ifError: anErrorBlock [
+	^ database
+		pageWithID: pageUid
+		ifAbsent: [ anErrorBlock
+				value: (GtLProblemDomainObject new
+						description: 'Could not locate page with id ' , pageUid asString;
+						yourself) ]
+]
+
+{ #category : 'private' }
+GtLGrugToolForLepiterSnippetsCreate >> privatePerformToolCall: aToolCall inContext: anExecutionContext [
+	| args requests pageUid beforeUidString page beforeSnippet snippetsWithDepths results |
+	args := aToolCall arguments ifNil: [ Dictionary new ].
+	pageUid := self pageUidFromArguments: args ifError: [ :anError | ^ anError ].
+	requests := self
+			snippetRequestsFromArguments: args
+			ifError: [ :anError | ^ anError ].
 	beforeUidString := args at: 'beforeSnippetUid' ifAbsent: [ nil ].
-
-	pageUid := [ UUID fromString36: pageUidString ]
-			on: Error
-			do: [ :error | 
-				^ GtLExceptionDomainObject new
-					freeze: error;
-					errorReason: 'Invalid page uid' ].
-
-	beforeUid := [ beforeUidString
-			ifNotNil: [ | uid |
-				uid := LeUID new uidString: beforeUidString.
-				uid uidString = beforeUidString
-					ifFalse: [ ^ GtLExceptionDomainObject new errorReason: 'Invalid snippet uid' ].
-				uid ] ]
-			on: Error
-			do: [ :error | 
-				^ GtLExceptionDomainObject new
-					freeze: error;
-					errorReason: 'Invalid snippet uid' ].
-
-	page := database
-			pageWithID: pageUid
-			ifAbsent: [ ^ GtLProblemDomainObject new
-					description: 'Could not locate page with id ' , pageUid asString ].
-
-	beforeSnippet := beforeUid
-			ifNotNil: [ (page allChildrenSnippetsMatching: [ :aSnippet | aSnippet uid = beforeUid ])
-					at: 1
-					ifAbsent: [ ^ GtLProblemDomainObject new
-							description: 'Could not locate snippet with id ' , beforeUidString ] ].
-
-	requests do: [ :request | request validateArgumentsAndOnError: [ :e | ^ e ] ].
-
-	firstDepth := (requests
-			at: 1
-			ifAbsent: [ ^ GtLMissingArgumentDomainObject new
-					arguments: args;
-					missingArgument: 'snippets' ]) depth.
-
-	targetDepth := 0.
-	page children isNotEmpty ifTrue: [ previousRoot := page children last ].
-	targetRoot := beforeSnippet
-			ifNotNil: [ | root |
-				root := beforeSnippet.
-				[ root parent isPage ]
-					whileFalse: [ targetDepth := targetDepth + 1.
-						root := root parent ].
-				insertIndex := page children indexOf: root.
-				previousRoot := insertIndex > 1
-						ifTrue: [ page children at: insertIndex - 1 ].
-				root ].
-
-	treeBuilder := GtLGrugLepiterSnippetTreeBuilder new.
-
-	tailNodes := OrderedCollection new.
-	targetDepth > 0
-		ifTrue: [ | nodes foundTarget |
-			nodes := OrderedCollection new.
-			foundTarget := false.
-			page removeSnippet: targetRoot.
-			targetRoot
-				withAllChildrenAndDepthsDepthFirstDo: [ :each :depth | 
-					each = beforeSnippet ifTrue: [ foundTarget := true ].
-					foundTarget
-						ifFalse: [ nodes add: each -> depth ]
-						ifTrue: [ tailNodes add: each -> depth ] ].
-			nodes
-				do: [ :each | each value > 0 ifTrue: [ each key parent children removeSnippet: each key ] ].
-			tailNodes
-				do: [ :each | each value > 0 ifTrue: [ each key parent children removeSnippet: each key ] ].
-			nodes do: [ :each | treeBuilder add: each key at: each value ] ]
-		ifFalse: [ firstDepth > 0
-				ifTrue: [ | nodes |
-					previousRoot
-						ifNotNil: [ page removeSnippet: previousRoot.
-							insertIndex ifNotNil: [ insertIndex := insertIndex - 1 ].
-							nodes := OrderedCollection new.
-							previousRoot
-								withAllChildrenAndDepthsDepthFirstDo: [ :each :depth | nodes add: each -> depth ].
-							nodes
-								do: [ :each | each value > 0 ifTrue: [ each key parent children removeSnippet: each key ] ].
-							nodes do: [ :each | treeBuilder add: each key at: each value ] ] ] ].
-
-	results := OrderedCollection new.
-
+	page := self pageWithID: pageUid ifError: [ :anError | ^ anError ].
+	beforeSnippet := self
+			beforeSnippetWithUIDString: beforeUidString
+			in: page
+			ifError: [ :anError | ^ anError ].
 	requests
-		do: [ :request | 
-			| snippet |
-			snippet := request buildSnippetFor: self.
-			results add: (GtLGrugLepiterSnippetDomainObject new snippet: snippet).
-			treeBuilder add: snippet at: request depth ].
+		do: [ :aRequest | aRequest validateArgumentsAndOnError: [ :anError | ^ anError ] ].
 
-	tailNodes do: [ :each | treeBuilder add: each key at: each value ].
+	snippetsWithDepths := requests
+			collect: [ :aRequest | (aRequest buildSnippetFor: self) -> aRequest depth ].
+	(GtLGrugLepiterSnippetTreeInserter forPage: page)
+		insert: snippetsWithDepths
+		before: beforeSnippet.
 
-	treeBuilder build
-		do: [ :snippet | 
-			insertIndex
-				ifNil: [ page addSnippet: snippet ]
-				ifNotNil: [ page addSnippet: snippet beforeIndex: insertIndex.
-					insertIndex := insertIndex + 1 ] ].
-
-	results do: [ :result | result snippetUid: result snippet uidString ].
-
+	results := snippetsWithDepths
+			collect: [ :each | 
+				GtLGrugLepiterSnippetDomainObject new
+					snippet: each key;
+					snippetUid: each key uidString;
+					yourself ].
 	^ GtLGrugLepiterSnippetsCreateDomainObject new
 		status: 'created';
 		pageUid: pageUid asString;
-		snippets: results
+		snippets: results;
+		yourself
+]
+
+{ #category : 'private - arguments' }
+GtLGrugToolForLepiterSnippetsCreate >> snippetRequestsFromArguments: args ifError: anErrorBlock [
+	| requests |
+	requests := args
+			at: 'snippets'
+			ifAbsent: [ ^ anErrorBlock value: (self missingArgument: 'snippets' in: args) ].
+	requests isEmpty
+		ifTrue: [ ^ anErrorBlock value: (self missingArgument: 'snippets' in: args) ].
+	^ requests
 ]
 
 { #category : 'magritte descriptions' }
